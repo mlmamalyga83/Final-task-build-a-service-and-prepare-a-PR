@@ -8,12 +8,14 @@ logger = logging.getLogger(__name__)
 
 
 class TTLCache:
-    def __init__(self, ttl: int | None = None):
+    def __init__(self, ttl: int | None = None, maxsize: int | None = None):
         self._ttl = settings.cache_ttl if ttl is None else ttl
+        self._maxsize = settings.cache_maxsize if maxsize is None else maxsize
         self._store: dict[str, tuple[str, float]] = {}
 
-    def _make_key(self, text: str) -> str:
-        return hashlib.sha256(f"summarize:{text}".encode()).hexdigest()
+    def _make_key(self, text: str, model: str = "", temperature: float = 0.0) -> str:
+        raw = f"{settings.llm_model}|{settings.llm_temperature}|summarize:{text}"
+        return hashlib.sha256(raw.encode()).hexdigest()
 
     def get(self, text: str) -> str | None:
         key = self._make_key(text)
@@ -30,6 +32,10 @@ class TTLCache:
         return value
 
     def set(self, text: str, value: str) -> None:
+        if self._maxsize and len(self._store) >= self._maxsize:
+            oldest_key = min(self._store, key=lambda k: self._store[k][1])
+            del self._store[oldest_key]
+            logger.debug("Cache size limit reached, evicted oldest entry")
         key = self._make_key(text)
         expires_at = time.time() + self._ttl
         self._store[key] = (value, expires_at)

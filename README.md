@@ -1,6 +1,6 @@
 # LLM Summarizer
 
-Сервис для суммаризации текста с использованием LLM (OpenAI, Anthropic, YandexGPT и других совместимых API). Принимает текст через HTTP API, возвращает краткое содержание. Production-like подход: CI, конфигурация через переменные окружения, кеширование, обработка ошибок.
+Сервис для суммаризации текста с использованием OpenAI-совместимых API (ChatGPT, YandexGPT через прокси, любые API с форматом `/chat/completions`). Принимает текст через HTTP API, возвращает краткое содержание. Production-like подход: CI, конфигурация через переменные окружения, кеширование, retry, обработка ошибок.
 
 ## Архитектура
 
@@ -8,9 +8,9 @@
 main.py                 — точка входа (FastAPI + uvicorn)
 api/routes.py           — HTTP-эндпоинт POST /process
 services/summarizer.py  — бизнес-логика (пайплайн обработки)
-services/cache.py       — кеш с TTL (dict-based)
+services/cache.py       — кеш с TTL (dict-based, с лимитом записей)
 llm/prompts.py          — шаблоны промптов
-llm/client.py           — HTTP-клиент для вызова LLM
+llm/client.py           — HTTP-клиент для вызова LLM (с retry + connection pool)
 config/settings.py      — загрузка конфигурации из .env
 ```
 
@@ -38,7 +38,7 @@ config/settings.py      — загрузка конфигурации из .env
 
 5. **Запустить сервис:**
    ```bash
-   uvicorn main:app --reload --host 0.0.0.0 --port 8000
+   uvicorn main:app --reload --host 127.0.0.1 --port 8000
    ```
    или
    ```bash
@@ -65,6 +65,16 @@ config/settings.py      — загрузка конфигурации из .env
 }
 ```
 
+**Режим деградации (200) — fallback при недоступности LLM:**
+```json
+{
+  "summary": "Сервис временно недоступен. Пожалуйста, попробуйте позже.",
+  "model": "fallback",
+  "cached": false
+}
+```
+Клиент может определить fallback по полю `model: "fallback"`.
+
 **Ошибка валидации (422):**
 ```json
 {
@@ -76,15 +86,6 @@ config/settings.py      — загрузка конфигурации из .env
       "input": ""
     }
   ]
-}
-```
-
-**Ошибка сервиса (503) — fallback:**
-```json
-{
-  "summary": "⚠️ Сервис временно недоступен. Пожалуйста, попробуйте позже.",
-  "model": "fallback",
-  "cached": false
 }
 ```
 
@@ -108,12 +109,16 @@ curl -X POST http://localhost:8000/process \
 |---|---|---|
 | `LLM_API_KEY` | — | Ключ API LLM-провайдера |
 | `LLM_MODEL` | `gpt-3.5-turbo` | Модель для суммаризации |
-| `LLM_BASE_URL` | `https://api.openai.com/v1` | Базовый URL API |
+| `LLM_BASE_URL` | `https://api.openai.com/v1` | Базовый URL OpenAI-совместимого API |
 | `LLM_TIMEOUT` | `30` | Таймаут запроса (сек) |
 | `LLM_MAX_TOKENS` | `500` | Максимум токенов в ответе |
-| `LLM_TEMPERATURE` | `0.7` | Температура модели |
+| `LLM_TEMPERATURE` | `0.7` | Температура модели (0–2) |
 | `CACHE_TTL` | `3600` | Время жизни кеша (сек) |
+| `CACHE_MAXSIZE` | `1000` | Максимум записей в кеше |
 | `LOG_LEVEL` | `INFO` | Уровень логирования |
+| `HOST` | `127.0.0.1` | Адрес для привязки |
+| `PORT` | `8000` | Порт |
+| `RELOAD` | `false` | Автоперезагрузка при изменениях |
 
 ## Тестирование
 
@@ -123,7 +128,7 @@ pytest -v
 
 ## Демонстрация работы
 
-Скриншоты и примеры запросов для каждого сценария — в [TESTING.md](TESTING.md).
+Сценарии и результаты — в [TESTING.md](TESTING.md).
 
 ## CI
 
@@ -131,3 +136,5 @@ pytest -v
 - линтинг (ruff)
 - проверка загрузки конфигурации
 - запуск тестов
+
+Запускается на push в `main`, `master`, `feature/*` и pull request.

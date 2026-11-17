@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass
 
 from config.settings import settings
 from llm.client import LLMError, call_llm
@@ -7,7 +8,22 @@ from services.cache import TTLCache
 
 logger = logging.getLogger(__name__)
 
-FALLBACK_RESPONSE = "⚠️ Сервис временно недоступен. Пожалуйста, попробуйте позже."
+FALLBACK_RESPONSE = "Сервис временно недоступен. Пожалуйста, попробуйте позже."
+
+
+@dataclass
+class ProcessResult:
+    summary: str
+    model: str
+    cached: bool
+    is_fallback: bool
+
+    def to_dict(self) -> dict:
+        return {
+            "summary": self.summary,
+            "model": self.model,
+            "cached": self.cached,
+        }
 
 
 class Summarizer:
@@ -21,15 +37,17 @@ class Summarizer:
             cached = self._cache.get(text)
             if cached is not None:
                 logger.info("Cache hit, returning cached result")
-                return {
-                    "summary": cached,
-                    "model": settings.llm_model,
-                    "cached": True,
-                }
+                return ProcessResult(
+                    summary=cached,
+                    model=settings.llm_model,
+                    cached=True,
+                    is_fallback=False,
+                ).to_dict()
+
             logger.info("Cache miss, will call LLM")
 
         messages = build_prompt(text)
-        logger.debug("Prompt built: %s", messages)
+        logger.debug("Prompt built (size=%d chars)", len(str(messages)))
 
         try:
             response_text = call_llm(messages)
@@ -38,16 +56,27 @@ class Summarizer:
             response_text = FALLBACK_RESPONSE
 
         cleaned = self._post_process(response_text)
-        logger.info("Response ready, length=%d", len(cleaned))
 
-        if self._cache and cleaned != FALLBACK_RESPONSE:
-            self._cache.set(text, cleaned)
+        if cleaned == FALLBACK_RESPONSE:
+            logger.info("Response is fallback")
+            result = ProcessResult(
+                summary=cleaned,
+                model="fallback",
+                cached=False,
+                is_fallback=True,
+            )
+        else:
+            logger.info("Response ready, length=%d", len(cleaned))
+            if self._cache:
+                self._cache.set(text, cleaned)
+            result = ProcessResult(
+                summary=cleaned,
+                model=settings.llm_model,
+                cached=False,
+                is_fallback=False,
+            )
 
-        return {
-            "summary": cleaned,
-            "model": settings.llm_model if cleaned != FALLBACK_RESPONSE else "fallback",
-            "cached": False,
-        }
+        return result.to_dict()
 
     def _post_process(self, text: str) -> str:
         text = text.strip()

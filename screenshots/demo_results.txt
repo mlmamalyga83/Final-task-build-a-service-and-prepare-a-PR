@@ -1,30 +1,27 @@
 ============================================================
-  LLM SUMMARIZER - COMPLETE DEMONSTRATION
-  All 6 required scenarios
+  LLM SUMMARIZER - FULL DEMONSTRATION
 ============================================================
 
-[1/6] FALLBACK (LLM unavailable without API key)
+[1/6] FALLBACK (LLM unavailable)
   HTTP 200
-  summary: ⚠️ Сервис временно недоступен. Пожалуйста, попробуйте позже.
+  summary: Сервис временно недоступен. Пожалуйста, попробуйте позже.
   model: fallback
   cached: False
 
-[2/6] SUCCESS (mocked LLM returns correct result)
+[2/6] SUCCESS (mocked LLM)
   HTTP 200
-  summary: Short summary of the input text.
+  summary: Short summary of the text.
   model: gpt-3.5-turbo
   cached: False
 
-[3/6] CACHE HIT (same request again)
+[3/6] CACHE HIT (same text)
   HTTP 200
-  summary: Short summary of the input text.
+  summary: Short summary of the text.
   model: gpt-3.5-turbo
   cached: True
-  (LLM was NOT called - cache returned result)
 
 [4/6] VALIDATION ERROR (empty text)
   HTTP 422
-  detail: [{"type": "string_too_short", "loc": ["body", "text"], "msg": "String should have at least 1 character", "input": "", "ctx": {"min_length": 1}}]
 
 [5/6] VALIDATION ERROR (text > 10000 chars)
   HTTP 422
@@ -33,5 +30,5 @@
   HTTP 422
 
 ============================================================
-  ALL 6 SCENARIOS COMPLETED SUCCESSFULLY
+  ALL 6 SCENARIOS COMPLETED
 ============================================================

@@ -1,12 +1,15 @@
-import sys, subprocess
+import os
 from unittest.mock import patch
-from fastapi.testclient import TestClient
+
 from fastapi import FastAPI
-from services.summarizer import Summarizer
-from services.cache import TTLCache
-from api.routes import router, init_routes
+from fastapi.testclient import TestClient
+
+from api.routes import init_routes, router
 from llm.client import LLMError
-from config.settings import settings
+from services.cache import TTLCache
+from services.summarizer import Summarizer
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 app = FastAPI()
 app.include_router(router)
@@ -17,72 +20,64 @@ init_routes(s)
 client = TestClient(app)
 
 results = []
-results.append("==============================================")
+results.append("=" * 60)
 results.append("  LLM SUMMARIZER - FULL DEMONSTRATION")
-results.append("==============================================")
+results.append("=" * 60)
 results.append("")
 
-# Test 1: Fallback
-results.append("--- TEST 1: Fallback (LLM unavailable) ---")
 with patch("services.summarizer.call_llm", side_effect=LLMError("LLM unavailable")):
     resp = client.post("/process", json={"text": "Test text for summarization."})
     data = resp.json()
-    results.append(f"HTTP {resp.status_code}")
-    results.append(f"summary: {data['summary']}")
-    results.append(f"model: {data['model']}")
-    results.append(f"cached: {data['cached']}")
+    results.append("[1/6] FALLBACK (LLM unavailable)")
+    results.append(f"  HTTP {resp.status_code}")
+    results.append(f"  summary: {data['summary']}")
+    results.append(f"  model: {data['model']}")
+    results.append(f"  cached: {data['cached']}")
 results.append("")
 
-# Test 2: Success
-results.append("--- TEST 2: Success (mocked LLM) ---")
 with patch("services.summarizer.call_llm", return_value="Short summary of the text."):
     resp = client.post("/process", json={"text": "Some text to summarize."})
     data = resp.json()
-    results.append(f"HTTP {resp.status_code}")
-    results.append(f"summary: {data['summary']}")
-    results.append(f"model: {data['model']}")
-    results.append(f"cached: {data['cached']}")
+    results.append("[2/6] SUCCESS (mocked LLM)")
+    results.append(f"  HTTP {resp.status_code}")
+    results.append(f"  summary: {data['summary']}")
+    results.append(f"  model: {data['model']}")
+    results.append(f"  cached: {data['cached']}")
 results.append("")
 
-# Test 3: Cache hit
-results.append("--- TEST 3: Cache hit (same text) ---")
-with patch("services.summarizer.call_llm", return_value="Should NOT be called - cache should hit"):
+with patch("services.summarizer.call_llm", return_value="Should NOT be called"):
     resp = client.post("/process", json={"text": "Some text to summarize."})
     data = resp.json()
-    results.append(f"HTTP {resp.status_code}")
-    results.append(f"summary: {data['summary']}")
-    results.append(f"model: {data['model']}")
-    results.append(f"cached: {data['cached']}")
+    results.append("[3/6] CACHE HIT (same text)")
+    results.append(f"  HTTP {resp.status_code}")
+    results.append(f"  summary: {data['summary']}")
+    results.append(f"  model: {data['model']}")
+    results.append(f"  cached: {data['cached']}")
 results.append("")
 
-# Test 4: Validation error - empty
-results.append("--- TEST 4: Validation error (empty text) ---")
 resp = client.post("/process", json={"text": ""})
-results.append(f"HTTP {resp.status_code}")
-results.append(f"detail: {resp.json()}")
+results.append("[4/6] VALIDATION ERROR (empty text)")
+results.append(f"  HTTP {resp.status_code}")
 results.append("")
 
-# Test 5: Validation error - too long
-results.append("--- TEST 5: Validation error (text > 10000 chars) ---")
 resp = client.post("/process", json={"text": "a" * 10001})
-results.append(f"HTTP {resp.status_code}")
+results.append("[5/6] VALIDATION ERROR (text > 10000 chars)")
+results.append(f"  HTTP {resp.status_code}")
 results.append("")
 
-# Test 6: Missing field
-results.append("--- TEST 6: Missing field ---")
 resp = client.post("/process", json={})
-results.append(f"HTTP {resp.status_code}")
+results.append("[6/6] VALIDATION ERROR (missing field)")
+results.append(f"  HTTP {resp.status_code}")
 results.append("")
 
-# Test 7: pytest
-results.append("--- TEST 7: pytest results ---")
-p = subprocess.run([sys.executable, "-m", "pytest", "-v", "--tb=short"],
-                   capture_output=True, text=True)
-results.append(p.stdout if p.stdout else "No output")
+results.append("=" * 60)
+results.append("  ALL 6 SCENARIOS COMPLETED")
+results.append("=" * 60)
 
 output = "\n".join(results)
+print(output)
 
-path = r"C:\Users\User\Yandex.Disk\HOMEWORK\ML\Итоговое задание собрать сервис и оформить PR\llm-summarizer\screenshots\demo_output.txt"
-with open(path, "w", encoding="utf-8") as f:
+out_path = os.path.join(BASE_DIR, "screenshots", "demo_results.txt")
+with open(out_path, "w", encoding="utf-8") as f:
     f.write(output)
-print("Output saved to " + path)
+print(f"\nSaved to {out_path}")

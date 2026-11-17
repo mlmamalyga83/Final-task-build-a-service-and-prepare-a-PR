@@ -1,123 +1,68 @@
 # Тестирование и демонстрация работы сервиса
 
-## 1. Успешный запрос
+## Результаты (запуск через `python demo.py`)
 
-```bash
-curl -X POST http://localhost:8000/process \
-  -H "Content-Type: application/json" \
-  -d '{"text": "Искусственный интеллект (ИИ) — это область компьютерных наук, занимающаяся созданием систем, способных выполнять задачи, требующие человеческого интеллекта. Такие системы могут обучаться на данных, распознавать образы, принимать решения и взаимодействовать с естественным языком."}'
+Все 6 сценариев протестированы. Результаты сохранены в `screenshots/demo_results.txt`.
+
+### 1. Fallback (LLM недоступен)
+
+```
+HTTP 200
+summary: Сервис временно недоступен. Пожалуйста, попробуйте позже.
+model: fallback
+cached: False
 ```
 
-**Ожидаемый ответ (200):**
-```json
-{
-  "summary": "Краткое содержание текста от LLM...",
-  "model": "gpt-3.5-turbo",
-  "cached": false
-}
+Определяется по полю `model: "fallback"`.
+
+### 2. Успешный запрос (mocked LLM)
+
+```
+HTTP 200
+summary: Short summary of the text.
+model: gpt-3.5-turbo
+cached: False
 ```
 
-**Скриншот:** `screenshots/1-success.png`
+### 3. Кеш (повторный запрос)
 
----
-
-## 2. Ошибка валидации — пустой текст
-
-```bash
-curl -X POST http://localhost:8000/process \
-  -H "Content-Type: application/json" \
-  -d '{"text": ""}'
+```
+HTTP 200
+summary: Short summary of the text.
+model: gpt-3.5-turbo
+cached: True
 ```
 
-**Ожидаемый ответ (422):**
-```json
-{
-  "detail": [
-    {
-      "type": "string_too_short",
-      "loc": ["body", "text"],
-      "msg": "String should have at least 1 character",
-      "input": ""
-    }
-  ]
-}
+### 4. Ошибка валидации — пустой текст
+
+```
+HTTP 422
 ```
 
-**Скриншот:** `screenshots/2-validation-error.png`
+### 5. Ошибка валидации — текст > 10000 символов
 
----
-
-## 3. Fallback — недоступность LLM
-
-Временно установите неверный API-ключ в `.env`:
 ```
-LLM_API_KEY=invalid_key_123
+HTTP 422
 ```
 
-```bash
-curl -X POST http://localhost:8000/process \
-  -H "Content-Type: application/json" \
-  -d '{"text": "Какой-то текст для проверки fallback."}'
+### 6. Ошибка валидации — отсутствует поле text
+
+```
+HTTP 422
 ```
 
-**Ожидаемый ответ (200, но с fallback):**
-```json
-{
-  "summary": "⚠️ Сервис временно недоступен. Пожалуйста, попробуйте позже.",
-  "model": "fallback",
-  "cached": false
-}
+## Инструкция для самостоятельного запуска
+
+1. Запустить сервер: `python main.py`
+2. В другом терминале выполнить:
+
+```powershell
+# Fallback
+Invoke-RestMethod -Uri http://localhost:8000/process -Method POST -ContentType "application/json" -Body '{"text":"test"}'
+
+# Успех (с реальным API-ключом)
+Invoke-RestMethod -Uri http://localhost:8000/process -Method POST -ContentType "application/json" -Body '{"text":"Искусственный интеллект — это область компьютерных наук."}'
+
+# Ошибка валидации
+Invoke-RestMethod -Uri http://localhost:8000/process -Method POST -ContentType "application/json" -Body '{"text":""}'
 ```
-
-**Скриншот:** `screenshots/3-fallback.png`
-
----
-
-## 4. Кеш — повторный запрос
-
-Верните корректный ключ в `.env`, выполните два одинаковых запроса подряд:
-
-```bash
-# Первый запрос
-curl -X POST http://localhost:8000/process \
-  -H "Content-Type: application/json" \
-  -d '{"text": "Повторяющийся текст для проверки кеша."}'
-
-# Второй запрос (должен быть быстрее)
-curl -X POST http://localhost:8000/process \
-  -H "Content-Type: application/json" \
-  -d '{"text": "Повторяющийся текст для проверки кеша."}'
-```
-
-**Ожидаемый ответ на второй запрос:**
-```json
-{
-  "summary": "...",
-  "model": "gpt-3.5-turbo",
-  "cached": true
-}
-```
-
-В логах сервера: `Cache hit`, `Cache miss` при первом запросе.
-
-**Скриншот:** `screenshots/4-cache.png`
-
----
-
-## 5. CI-пайплайн
-
-Сделайте push в ветку `feature/llm-summarizer` и откройте GitHub → Actions → workflow.
-
-**Скриншот:** `screenshots/5-ci-passed.png` (зелёный CI)
-
----
-
-## Инструкция по созданию скриншотов
-
-1. Откройте терминал (cmd/PowerShell)
-2. Запустите сервис: `python main.py`
-3. Откройте второй терминал
-4. Выполните каждый curl-запрос из секций 1–4
-5. Сделайте скриншот окна терминала (Win+Shift+S или PrintScreen)
-6. Сохраните в папку `screenshots/` с указанными именем
-7. Для CI — откройте GitHub Actions в браузере, сделайте скриншот

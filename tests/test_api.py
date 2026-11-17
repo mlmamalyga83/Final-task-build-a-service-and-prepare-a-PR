@@ -1,17 +1,18 @@
 from unittest.mock import patch
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from api.routes import init_routes
-from main import app
+from api.routes import init_routes, router
 from services.summarizer import Summarizer
 
 
 @pytest.fixture
 def client():
-    s = Summarizer()
-    init_routes(s)
+    app = FastAPI()
+    app.include_router(router)
+    init_routes(Summarizer())
     with TestClient(app) as c:
         yield c
 
@@ -31,6 +32,11 @@ def test_process_empty_text(client):
     assert resp.status_code == 422
 
 
+def test_process_blank_text(client):
+    resp = client.post("/process", json={"text": "   "})
+    assert resp.status_code == 422
+
+
 def test_process_long_text(client):
     long_text = "a" * 10001
     resp = client.post("/process", json={"text": long_text})
@@ -39,4 +45,9 @@ def test_process_long_text(client):
 
 def test_process_missing_field(client):
     resp = client.post("/process", json={})
+    assert resp.status_code == 422
+
+
+def test_process_invalid_type(client):
+    resp = client.post("/process", json={"text": 123})
     assert resp.status_code == 422
